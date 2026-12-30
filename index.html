@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mera 3D Car, Truck, Bus & Train Game</title>
+  <style>
+    :root{
+      --bg:#090d16; --panel:rgba(15,23,42,.88); --line:rgba(148,163,184,.22);
+      --text:#f8fafc; --muted:#94a3b8; --accent:#22c55e; --accent2:#38bdf8; --warn:#f59e0b; --danger:#ef4444;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+    html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    canvas#gameCanvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+    .owner-badge{
+      position:fixed;top:10px;right:12px;z-index:50;
+      background:rgba(2,6,23,.78);border:1px solid rgba(255,255,255,.18);
+      padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.3px;
+      backdrop-filter:blur(8px);pointer-events:none
+    }
+
+    .screen{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:14px;background:radial-gradient(circle at top,rgba(56,189,248,.16),rgba(2,6,23,.95) 70%)}
+    .screen.active{display:flex}
+    .card{width:100%;max-width:960px;max-height:92vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;backdrop-filter:blur(12px)}
+    h1{font-size:1.5rem;margin-bottom:6px}
+    p.sub{color:var(--muted);font-size:.9rem;margin-bottom:14px}
+
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    input,select{background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.95rem;outline:none}
+    input{flex:1;min-width:200px}
+
+    button{background:#1e293b;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:.88rem;font-weight:600;cursor:pointer;transition:.15s}
+    button:hover{border-color:var(--accent2)}
+    button.primary{background:linear-gradient(135deg,#16a34a,#22c55e);color:#04130a;border:none}
+    button.blue{background:linear-gradient(135deg,#0284c7,#38bdf8);color:#04121d;border:none}
+    button.warn{background:linear-gradient(135deg,#d97706,#f59e0b);color:#1a1002;border:none}
+    button.active{outline:2px solid var(--accent2)}
+
+    .top-stats{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+    .pill{background:#0b1220;border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:.85rem;font-weight:700}
+
+    .garage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;margin-top:10px}
+    .v-card{background:#0b1220;border:1px solid var(--line);border-radius:14px;padding:11px;display:flex;flex-direction:column;gap:6px}
+    .v-card.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+    .v-top{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:.9rem}
+    .v-tag{font-size:.72rem;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,.16);color:#7dd3fc}
+    .v-price{font-size:.82rem;color:#fde047;font-weight:700}
+
+    .hud{position:fixed;inset:0;z-index:20;pointer-events:none;display:none}
+    .hud.active{display:block}
+    .hud-top{position:fixed;top:10px;left:10px;right:140px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .hud-top .pill{pointer-events:auto}
+    .hud-actions{position:fixed;top:48px;right:12px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+
+    /* Spotify-style mini player */
+    .music-box{
+      position:fixed;left:12px;bottom:145px;z-index:25;width:250px;max-width:calc(100vw - 24px);
+      background:rgba(9,13,22,.9);border:1px solid var(--line);border-radius:14px;padding:9px 11px;
+      pointer-events:auto;backdrop-filter:blur(10px)
+    }
+    .music-head{display:flex;justify-content:space-between;align-items:center;font-size:.76rem;color:#86efac;font-weight:700;margin-bottom:5px}
+    .music-title{font-size:.85rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .music-sub{font-size:.72rem;color:var(--muted);margin-bottom:6px}
+
+    /* Controls */
+    .controls{position:fixed;left:0;right:0;bottom:12px;padding:0 14px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+    .steer-area,.pedals{display:flex;gap:10px;pointer-events:auto}
+    .ctrl-btn{width:68px;height:68px;border-radius:18px;background:rgba(15,23,42,.82);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:1.15rem;font-weight:800;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+    .ctrl-btn:active,.ctrl-btn.pressed{transform:scale(.94);background:rgba(56,189,248,.35)}
+    .wheel{width:110px;height:110px;border-radius:50%;border:8px solid #e2e8f0;background:radial-gradient(circle,#1e293b 32%,#0f172a 35%);position:relative;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+    .wheel::after{content:"";position:absolute;width:96px;height:8px;background:#cbd5e1;border-radius:4px}
+    .wheel-hit{display:flex;width:100%;height:100%;position:relative;z-index:2}
+    .wheel-hit div{flex:1}
+
+    .toast{position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:60;background:rgba(2,6,23,.92);border:1px solid var(--accent2);padding:8px 16px;border-radius:999px;font-size:.86rem;font-weight:700;display:none}
+    .toast.show{display:block}
+  </style>
+</head>
+<body>
+  <div class="owner-badge">Owner: Raunak</div>
+  <div class="toast" id="toast"></div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 1. NAME SCREEN -->
+  <section class="screen active" id="nameScreen">
+    <div class="card" style="max-width:460px">
+      <h1>Mera 3D Drive &amp; Rail World</h1>
+      <p class="sub">Apna naam daalo, garage kholo, 100 levels aur 25 train stations explore karo.</p>
+      <div class="row">
+        <input id="playerNameInput" placeholder="Apna naam likho..." maxlength="20" />
+        <button class="primary" id="saveNameBtn">Aage Badho</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. GARAGE SCREEN -->
+  <section class="screen" id="garageScreen">
+    <div class="card">
+      <div class="top-stats">
+        <div>
+          <h1 id="welcomeText">Garage</h1>
+          <p class="sub" style="margin:0">Pehli gaadi free/open hai. 2–5 gaadi 20,000+ coins, baaki 50,000+ coins (har ek ka alag price).</p>
+        </div>
+        <div class="row">
+          <div class="pill" id="coinPill">🪙 0</div>
+          <div class="pill" id="levelPill">Level 1 / 100</div>
+          <button id="openSettingsBtn">⚙️ Settings</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-bottom:10px">
+        <select id="modeSelect">
+          <option value="duty">Duty Mode (Car/Bus Passengers &amp; Truck Cargo)</option>
+          <option value="train">Train Mode (25 Stations)</option>
+          <option value="race">Race Mode (Extreme Difficult Track)</option>
+        </select>
+        <select id="moodSelect">
+          <option value="rainy">Mood: Rainy</option>
+          <option value="summer">Mood: Summer</option>
+          <option value="winter">Mood: Winter</option>
+          <option value="storm">Mood: Hawa Tufan</option>
+          <option value="redmoon">Mood: Lal Moon</option>
+          <option value="sun">Mood: Sun</option>
+        </select>
+        <select id="levelSelect"></select>
+        <button class="primary" id="startGameBtn">▶ Start</button>
+      </div>
+
+      <div class="garage-grid" id="garageGrid"></div>
+    </div>
+  </section>
+
+  <!-- 3. SETTINGS SCREEN -->
+  <section class="screen" id="settingsScreen">
+    <div class="card" style="max-width:520px">
+      <h1>Settings</h1>
+      <p class="sub">Vibration off hai (disabled). Sound, Steering aur Songs yahan se control karo.</p>
+
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <span>Sound</span>
+        <button id="toggleSoundBtn">Sound: ON</button>
+      </div>
+
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <span>Steering Type</span>
+        <div class="row">
+          <button id="steerWheelBtn" class="active">⭕ Gole (Wheel)</button>
+          <button id="steerArrowBtn">◀ ▶ Arrow</button>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <span>Music Player (Spotify Style)</span>
+        <button id="toggleMusicBtn">Music: ON</button>
+      </div>
+
+      <div class="row" style="margin-bottom:14px">
+        <select id="settingsTrackSelect" style="flex:1"></select>
+      </div>
+
+      <div class="row" style="justify-content:flex-end">
+        <button class="primary" id="closeSettingsBtn">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. IN-GAME HUD -->
+  <div class="hud" id="hud">
+    <div class="hud-top">
+      <div class="pill" id="hudPlayer">Player</div>
+      <div class="pill" id="hudCoins">🪙 0</div>
+      <div class="pill" id="hudLevel">Lv 1/100</div>
+      <div class="pill" id="hudMood">Mood</div>
+      <div class="pill" id="hudMission">Mission</div>
+      <div class="pill" id="hudSpeed">0 km/h</div>
+    </div>
+
+    <div class="hud-actions">
+      <button id="hudGarageBtn">🚗 Garage</button>
+      <button id="hudSettingsBtn">⚙️ Settings</button>
+      <button id="hudMoodCycleBtn">🌤️ Mood</button>
+    </div>
+
+    <div class="music-box" id="musicBox">
+      <div class="music-head">
+        <span>🎧 SoundWave (Mood Sync)</span>
+        <button id="miniMusicToggle" style="padding:3px 8px;font-size:.72rem">ON</button>
+      </div>
+      <div class="music-title" id="nowPlayingTitle">Chaleya</div>
+      <div class="music-sub" id="nowPlayingSub">Tap Next for playlist</div>
+      <div class="row">
+        <button id="prevTrackBtn" style="padding:4px 9px;font-size:.75rem">⏮</button>
+        <button id="nextTrackBtn" style="padding:4px 9px;font-size:.75rem">⏭</button>
+        <button id="syncMoodBtn" style="padding:4px 9px;font-size:.75rem">Mood Song</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="steer-area" id="steerArea"></div>
+      <div class="pedals">
+        <button class="ctrl-btn" id="btnBrake">▼</button>
+        <button class="ctrl-btn" id="btnGas">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "raunak_drive_world_v1";
+
+    const VEHICLES = [
+      { id:1,  name:"Swift Rider",     type:"car",   price:0,      speed:1.00, color:"#38bdf8" },
+      { id:2,  name:"Cargo Hauler",    type:"truck", price:21500,  speed:0.92, color:"#f59e0b" },
+      { id:3,  name:"City Coach",      type:"bus",   price:24800,  speed:0.95, color:"#22c55e" },
+      { id:4,  name:"Apex GT",         type:"car",   price:28400,  speed:1.14, color:"#ef4444" },
+      { id:5,  name:"Metro Liner",     type:"bus",   price:33200,  speed:1.02, color:"#a855f7" },
+      { id:6,  name:"Titan Rig",       type:"truck", price:52500,  speed:1.05, color:"#eab308" },
+      { id:7,  name:"Viper RS",        type:"car",   price:58900,  speed:1.22, color:"#f97316" },
+      { id:8,  name:"Express Train",   type:"train", price:64000,  speed:1.25, color:"#06b6d4" },
+      { id:9,  name:"Desert Bus",      type:"bus",   price:71200,  speed:1.08, color:"#84cc16" },
+      { id:10, name:"Phantom V8",      type:"car",   price:79500,  speed:1.28, color:"#ec4899" },
+      { id:11, name:"Heavy Freight",   type:"truck", price:86400,  speed:1.10, color:"#64748b" },
+      { id:12, name:"Bullet Rail",     type:"train", price:95000,  speed:1.38, color:"#3b82f6" },
+      { id:13, name:"Nova Hyper",      type:"car",   price:104500, speed:1.34, color:"#14b8a6" },
+      { id:14, name:"Skyline Coach",   type:"bus",   price:113800, speed:1.15, color:"#f43f5e" },
+      { id:15, name:"Mammoth 18W",     type:"truck", price:124000, speed:1.16, color:"#d97706" },
+      { id:16, name:"Crimson Drift",   type:"car",   price:136500, speed:1.39, color:"#dc2626" },
+      { id:17, name:"Himalaya Rail",   type:"train", price:149000, speed:1.45, color:"#8b5cf6" },
+      { id:18, name:"Volt Interceptor",type:"car",   price:162000, speed:1.44, color:"#10b981" },
+      { id:19, name:"Colossus Cargo",  type:"truck", price:178000, speed:1.22, color:"#fbbf24" },
+      { id:20, name:"Raunak X1",       type:"car",   price:205000, speed:1.55, color:"#ffffff" }
+    ];
+
+    const MOODS = {
+      rainy:   { label:"Rainy",      sky:"#1e293b", road:"#0f172a", reflection:.72, wind:0.15, songIdx:2 },
+      summer:  { label:"Summer",     sky:"#0284c7", road:"#1e293b", reflection:.38, wind:0.05, songIdx:0 },
+      winter:  { label:"Winter",     sky:"#64748b", road:"#1e3a5f", reflection:.62, wind:0.20, songIdx:3 },
+      storm:   { label:"Hawa Tufan", sky:"#111827", road:"#090d16", reflection:.80, wind:0.95, songIdx:1 },
+      redmoon: { label:"Lal Moon",   sky:"#450a0a", road:"#1c0707", reflection:.78, wind:0.35, songIdx:3 },
+      sun:     { label:"Sun",        sky:"#f59e0b", road:"#27272a", reflection:.45, wind:0.10, songIdx:0 }
+    };
+
+    const SONGS = [
+      { title:"Chaleya", artist:"Playlist Track", freq:261.63 },
+      { title:"I met her again", artist:"Playlist Track", freq:293.66 },
+      { title:"Mann mera", artist:"Playlist Track", freq:220.00 },
+      { title:"Faasle", artist:"Aditya Rikhari", freq:196.00 }
+    ];
+
+    const STATIONS = Array.from({ length: 25 }, (_, i) => `Station ${i + 1}`);
+
+    const defaultState = {
+      name: "",
+      coins: 25000,
+      level: 1,
+      owned: [1],
+      selectedVehicle: 1,
+      mode: "duty",
+      mood: "rainy",
+      soundOn: true,
+      musicOn: true,
+      steerType: "wheel",
+      songIdx: 0,
+      stationIdx: 0,
+      dutyCount: 0
+    };
+
+    let state = loadState();
+    function loadState(){
+      try{ return { ...defaultState, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") }; }
+      catch{ return { ...defaultState }; }
+    }
+    function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+    const toastEl = document.getElementById("toast");
+    let toastTimer;
+    function toast(msg){
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(()=>toastEl.classList.remove("show"), 2000);
+    }
+
+    function showScreen(id){
+      document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+      document.getElementById("hud").classList.remove("active");
+      if(id === "hud") document.getElementById("hud").classList.add("active");
+      else document.getElementById(id).classList.add("active");
+    }
+
+    // Audio (no vibration anywhere)
+    let audioCtx = null, musicTimer = null;
+    function ensureAudio(){
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if(audioCtx.state === "suspended") audioCtx.resume();
+    }
+    function playTone(freq, dur=.12, type="sine", vol=.05){
+      if(!state.soundOn) return;
+      ensureAudio();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.value = vol;
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    }
+    function startMusicLoop(){
+      clearInterval(musicTimer);
+      musicTimer = setInterval(()=>{
+        if(!state.musicOn || !state.soundOn) return;
+        const base = SONGS[state.songIdx].freq;
+        const notes = [1, 1.25, 1.5, 1.125];
+        playTone(base * notes[Math.floor(Math.random()*notes.length)], .22, "triangle", .025);
+      }, 420);
+    }
+    startMusicLoop();
+
+    // Populate UI
+    const levelSelect = document.getElementById("levelSelect");
+    for(let i=1;i<=100;i++){
+      const opt = document.createElement("option");
+      opt.value = i; opt.textContent = `Level ${i}`;
+      levelSelect.appendChild(opt);
+    }
+
+    const settingsTrackSelect = document.getElementById("settingsTrackSelect");
+    SONGS.forEach((s,i)=>{
+      const opt = document.createElement("option");
+      opt.value = i; opt.textContent = `${s.title} — ${s.artist}`;
+      settingsTrackSelect.appendChild(opt);
+    });
+
+    function syncMusicUI(){
+      const s = SONGS[state.songIdx];
+      document.getElementById("nowPlayingTitle").textContent = s.title;
+      document.getElementById("nowPlayingSub").textContent = s.artist;
+      document.getElementById("miniMusicToggle").textContent = state.musicOn ? "ON" : "OFF";
+      document.getElementById("toggleMusicBtn").textContent = `Music: ${state.musicOn ? "ON" : "OFF"}`;
+      document.getElementById("toggleSoundBtn").textContent = `Sound: ${state.soundOn ? "ON" : "OFF"}`;
+      settingsTrackSelect.value = state.songIdx;
+    }
+
+    function renderGarage(){
+      document.getElementById("welcomeText").textContent = `Garage — ${state.name || "Driver"}`;
+      document.getElementById("coinPill").textContent = `🪙 ${state.coins.toLocaleString()}`;
+      document.getElementById("levelPill").textContent = `Level ${state.level} / 100`;
+      document.getElementById("modeSelect").value = state.mode;
+      document.getElementById("moodSelect").value = state.mood;
+      levelSelect.value = state.level;
+
+      const grid = document.getElementById("garageGrid");
+      grid.innerHTML = "";
+      VEHICLES.forEach(v=>{
+        const owned = state.owned.includes(v.id);
+        const selected = state.selectedVehicle === v.id;
+        const div = document.createElement("div");
+        div.className = `v-card ${selected ? "selected":""}`;
+        div.innerHTML = `
+          <div class="v-top"><span>${v.name}</span><span class="v-tag">${v.type.toUpperCase()}</span></div>
+          <div class="v-price">${owned ? "UNLOCKED" : `🪙 ${v.price.toLocaleString()}`}</div>
+          <div style="font-size:.75rem;color:#94a3b8">Top Speed: ${Math.round(v.speed*120)} km/h</div>
+        `;
+        const btn = document.createElement("button");
+        if(owned){
+          btn.textContent = selected ? "Selected" : "Select";
+          btn.className = selected ? "primary" : "";
+          btn.onclick = ()=>{ state.selectedVehicle = v.id; saveState(); renderGarage(); };
+        } else {
+          btn.textContent = "Purchase";
+          btn.className = "warn";
+          btn.onclick = ()=>{
+            if(state.coins >= v.price){
+              state.coins -= v.price;
+              state.owned.push(v.id);
+              state.selectedVehicle = v.id;
+              saveState();
+              playTone(660,.18,"sine",.08);
+              toast(`${v.name} purchased!`);
+              renderGarage();
+            } else {
+              toast(`Aur ${ (v.price - state.coins).toLocaleString() } coins chahiye!`);
+            }
+          };
+        }
+        div.appendChild(btn);
+        grid.appendChild(div);
+      });
+    }
+
+    function renderSteering(){
+      const area = document.getElementById("steerArea");
+      area.innerHTML = "";
+      if(state.steerType === "wheel"){
+        area.innerHTML = `
+          <div class="wheel" id="wheelEl">
+            <div class="wheel-hit">
+              <div id="wheelLeft"></div>
+              <div id="wheelRight"></div>
+            </div>
+          </div>`;
+        bindHold(document.getElementById("wheelLeft"), ()=>input.left = true, ()=>input.left = false);
+        bindHold(document.getElementById("wheelRight"), ()=>input.right = true, ()=>input.right = false);
+      } else {
+        area.innerHTML = `
+          <button class="ctrl-btn" id="btnLeft">◀</button>
+          <button class="ctrl-btn" id="btnRight">▶</button>`;
+        bindHold(document.getElementById("btnLeft"), ()=>input.left = true, ()=>input.left = false);
+        bindHold(document.getElementById("btnRight"), ()=>input.right = true, ()=>input.right = false);
+      }
+      document.getElementById("steerWheelBtn").classList.toggle("active", state.steerType==="wheel");
+      document.getElementById("steerArrowBtn").classList.toggle("active", state.steerType==="arrow");
+    }
+
+    function bindHold(el, onDown, onUp){
+      if(!el) return;
+      const start = e=>{ e.preventDefault(); el.classList.add("pressed"); onDown(); };
+      const end = e=>{ e.preventDefault(); el.classList.remove("pressed"); onUp(); };
+      el.addEventListener("pointerdown", start);
+      el.addEventListener("pointerup", end);
+      el.addEventListener("pointercancel", end);
+      el.addEventListener("pointerleave", end);
+    }
+
+    // Events
+    document.getElementById("saveNameBtn").onclick = ()=>{
+      const val = document.getElementById("playerNameInput").value.trim() || "Raunak Fan";
+      state.name = val; saveState(); renderGarage(); showScreen("garageScreen");
+    };
+    document.getElementById("openSettingsBtn").onclick = ()=>{ syncMusicUI(); showScreen("settingsScreen"); };
+    document.getElementById("hudSettingsBtn").onclick = ()=>{ syncMusicUI(); showScreen("settingsScreen"); };
+    document.getElementById("closeSettingsBtn").onclick = ()=>{ renderGarage(); showScreen(document.getElementById("hud").classList.contains("active") ? "hud" : "garageScreen"); };
+    document.getElementById("hudGarageBtn").onclick = ()=>{ renderGarage(); showScreen("garageScreen"); };
+
+    document.getElementById("toggleSoundBtn").onclick = ()=>{ state.soundOn = !state.soundOn; saveState(); syncMusicUI(); };
+    document.getElementById("toggleMusicBtn").onclick = ()=>{ state.musicOn = !state.musicOn; saveState(); syncMusicUI(); };
+    document.getElementById("miniMusicToggle").onclick = ()=>{ state.musicOn = !state.musicOn; saveState(); syncMusicUI(); };
+    document.getElementById("steerWheelBtn").onclick = ()=>{ state.steerType = "wheel"; saveState(); renderSteering(); };
+    document.getElementById("steerArrowBtn").onclick = ()=>{ state.steerType = "arrow"; saveState(); renderSteering(); };
+
+    settingsTrackSelect.onchange = e=>{ state.songIdx = Number(e.target.value); saveState(); syncMusicUI(); };
+    document.getElementById("prevTrackBtn").onclick = ()=>{ state.songIdx = (state.songIdx + SONGS.length - 1) % SONGS.length; saveState(); syncMusicUI(); };
+    document.getElementById("nextTrackBtn").onclick = ()=>{ state.songIdx = (state.songIdx + 1) % SONGS.length; saveState(); syncMusicUI(); };
+    document.getElementById("syncMoodBtn").onclick = ()=>{
+      state.songIdx = MOODS[state.mood].songIdx;
+      saveState(); syncMusicUI(); toast(`Mood song: ${SONGS[state.songIdx].title}`);
+    };
+
+    document.getElementById("startGameBtn").onclick = ()=>{
+      state.mode = document.getElementById("modeSelect").value;
+      state.mood = document.getElementById("moodSelect").value;
+      state.level = Number(levelSelect.value) || 1;
+      state.songIdx = MOODS[state.mood].songIdx;
+      saveState();
+      syncMusicUI();
+      renderSteering();
+      resetWorld();
+      showScreen("hud");
+    };
+
+    document.getElementById("hudMoodCycleBtn").onclick = ()=>{
+      const keys = Object.keys(MOODS);
+      const next = keys[(keys.indexOf(state.mood)+1)%keys.length];
+      state.mood = next;
+      state.songIdx = MOODS[next].songIdx;
+      saveState(); syncMusicUI();
+      toast(`Mood: ${MOODS[next].label}`);
+    };
+
+    // Controls input
+    const input = { gas:false, brake:false, left:false, right:false };
+    bindHold(document.getElementById("btnGas"), ()=>input.gas=true, ()=>input.gas=false);
+    bindHold(document.getElementById("btnBrake"), ()=>input.brake=true, ()=>input.brake=false);
+    window.addEventListener("keydown", e=>{
+      if(e.key==="w"||e.key==="ArrowUp") input.gas=true;
+      if(e.key==="s"||e.key==="ArrowDown") input.brake=true;
+      if(e.key==="a"||e.key==="ArrowLeft") input.left=true;
+      if(e.key==="d"||e.key==="ArrowRight") input.right=true;
+    });
+    window.addEventListener("keyup", e=>{
+      if(e.key==="w"||e.key==="ArrowUp") input.gas=false;
+      if(e.key==="s"||e.key==="ArrowDown") input.brake=false;
+      if(e.key==="a"||e.key==="ArrowLeft") input.left=false;
+      if(e.key==="d"||e.key==="ArrowRight") input.right=false;
+    });
+
+    // Canvas 3D-style mirror-road engine
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    function resize(){ canvas.width = innerWidth; canvas.height = innerHeight; }
+    addEventListener("resize", resize); resize();
+
+    let world = { dist:0, speed:0, lane:0, checkpoint:1200, particles:[] };
+    function resetWorld(){
+      world.dist = 0; world.speed = 0; world.lane = 0;
+      world.checkpoint = state.mode === "race" ? 1800 : 1100;
+      world.particles = Array.from({length:70}, ()=>({ x:Math.random()*canvas.width, y:Math.random()*canvas.height, s:2+Math.random()*5 }));
+    }
+    resetWorld();
+
+    function currentVehicle(){ return VEHICLES.find(v=>v.id===state.selectedVehicle) || VEHICLES[0]; }
+
+    function updateHUD(){
+      const v = currentVehicle();
+      const mood = MOODS[state.mood];
+      document.getElementById("hudPlayer").textContent = `👤 ${state.name || "Driver"}`;
+      document.getElementById("hudCoins").textContent = `🪙 ${state.coins.toLocaleString()}`;
+      document.getElementById("hudLevel").textContent = `Lv ${state.level}/100`;
+      document.getElementById("hudMood").textContent = `🌤️ ${mood.label}`;
+      document.getElementById("hudSpeed").textContent = `${Math.round(world.speed * 140)} km/h`;
+
+      if(state.mode === "train"){
+        const st = STATIONS[state.stationIdx % STATIONS.length];
+        document.getElementById("hudMission").textContent = `🚆 ${st} (${(state.stationIdx%25)+1}/25)`;
+      } else if(v.type === "truck"){
+        document.getElementById("hudMission").textContent = `📦 Cargo Duty (${Math.max(0, Math.round(world.checkpoint - world.dist))}m)`;
+      } else if(state.mode === "race"){
+        document.getElementById("hudMission").textContent = `🏁 Extreme Race (${Math.max(0, Math.round(world.checkpoint - world.dist))}m)`;
+      } else {
+        document.getElementById("hudMission").textContent = `🧍 Passenger Duty (${Math.max(0, Math.round(world.checkpoint - world.dist))}m)`;
+      }
+    }
+
+    function loop(){
+      const v = currentVehicle();
+      const mood = MOODS[state.mood];
+      const diffMult = state.mode === "race" ? 1.35 : 1.0;
+
+      // Physics
+      const maxSpd = (v.speed * (0.95 + state.level * 0.004)) * diffMult;
+      if(input.gas) world.speed = Math.min(maxSpd, world.speed + 0.025);
+      else if(input.brake) world.speed = Math.max(-0.35, world.speed - 0.045);
+      else world.speed *= 0.975;
+
+      const steerPower = state.mode === "train" ? 0.15 : (state.mode === "race" ? 1.35 : 1.0);
+      if(input.left) world.lane = Math.max(-1.1, world.lane - 0.038 * steerPower);
+      if(input.right) world.lane = Math.min(1.1, world.lane + 0.038 * steerPower);
+      if(state.mode === "train") world.lane *= 0.9;
+
+      // Storm wind push
+      world.lane += (Math.sin(performance.now()*0.002) * mood.wind * 0.006);
+      world.lane = Math.max(-1.25, Math.min(1.25, world.lane));
+
+      world.dist += world.speed * 10;
+
+      // Checkpoint / Station / Level reward
+      if(world.dist >= world.checkpoint){
+        world.dist = 0;
+        const reward = 1800 + state.level * 120;
+        state.coins += reward;
+        if(state.mode === "train"){
+          state.stationIdx = (state.stationIdx + 1) % 25;
+          toast(`🚆 ${STATIONS[state.stationIdx]} reached! +${reward} coins`);
+        } else {
+          state.dutyCount++;
+          if(state.level < 100) state.level++;
+          toast(`✅ Duty/Race complete! +${reward} coins`);
+        }
+        playTone(587.33,.18,"triangle",.07);
+        saveState();
+      }
+
+      // Draw Sky + Celestial body
+      const w = canvas.width, h = canvas.height, horizon = h * 0.44;
+      ctx.fillStyle = mood.sky;
+      ctx.fillRect(0, 0, w, horizon);
+
+      if(state.mood === "redmoon"){
+        ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(w*0.76, horizon*0.42, 34, 0, Math.PI*2); ctx.fill();
+      } else if(state.mood === "sun" || state.mood === "summer"){
+        ctx.fillStyle = "#fde047"; ctx.beginPath(); ctx.arc(w*0.76, horizon*0.42, 36, 0, Math.PI*2); ctx.fill();
+      }
+
+      // Mirror-like wet road with reflection gradient
+      const roadGrad = ctx.createLinearGradient(0, horizon, 0, h);
+      roadGrad.addColorStop(0, mood.road);
+      roadGrad.addColorStop(0.55, "#0b1324");
+      roadGrad.addColorStop(1, "#020617");
+      ctx.fillStyle = roadGrad;
+      ctx.fillRect(0, horizon, w, h - horizon);
+
+      // Perspective road / rails
+      const curve = state.mode === "race" ? Math.sin(world.dist * 0.006) * 95 : Math.sin(world.dist * 0.0025) * 35;
+      ctx.beginPath();
+      ctx.moveTo(w*0.44 + curve, horizon);
+      ctx.lineTo(w*0.56 + curve, horizon);
+      ctx.lineTo(w*0.98, h);
+      ctx.lineTo(w*0.02, h);
+      ctx.closePath();
+      ctx.fillStyle = state.mode === "train" ? "#1e293b" : "#111827";
+      ctx.fill();
+
+      // Center dashes / tracks
+      ctx.strokeStyle = state.mode === "train" ? "#38bdf8" : "#facc15";
+      ctx.lineWidth = 3;
+      for(let i=0;i<10;i++){
+        const t = ((i/10) + (world.dist*0.008)%0.1) % 1;
+        const y = horizon + Math.pow(t, 1.7) * (h - horizon);
+        const cx = w/2 + curve * (1 - t);
+        const len = 8 + t * 28;
+        ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y + len); ctx.stroke();
+      }
+
+      // Vehicle + Pani jaisa reflection
+      const vx = w/2 + world.lane * (w * 0.24);
+      const vy = h * 0.72;
+      const bw = v.type === "train" ? 96 : (v.type === "truck" ? 88 : (v.type === "bus" ? 84 : 68));
+      const bh = v.type === "train" ? 68 : (v.type === "truck" ? 64 : (v.type === "bus" ? 58 : 42));
+
+      // Reflection below road
+      ctx.save();
+      ctx.globalAlpha = mood.reflection * 0.48;
+      ctx.fillStyle = v.color;
+      ctx.fillRect(vx - bw/2, vy + bh - 4 + Math.sin(world.dist*0.05)*4, bw, bh * 0.65);
+      ctx.restore();
+
+      // Vehicle body
+      ctx.fillStyle = v.color;
+      ctx.beginPath();
+      ctx.roundRect(vx - bw/2, vy, bw, bh, 10);
+      ctx.fill();
+      ctx.fillStyle = "rgba(15,23,42,.75)";
+      ctx.fillRect(vx - bw*0.36, vy + 7, bw*0.72, bh*0.32);
+
+      // Weather particles
+      if(state.mood === "rainy" || state.mood === "storm" || state.mood === "winter"){
+        ctx.strokeStyle = state.mood === "winter" ? "#e2e8f0" : "rgba(125,211,252,.65)";
+        ctx.lineWidth = state.mood === "winter" ? 3 : 1.5;
+        for(const p of world.particles){
+          p.y += (state.mood === "winter" ? 3.5 : 14);
+          p.x += (state.mood === "storm" ? -7 : -1.5);
+          if(p.y > h){ p.y = 0; p.x = Math.random()*w; }
+          if(p.x < 0) p.x = w;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 4, p.y + (state.mood==="winter"?4:14)); ctx.stroke();
+        }
+      }
+
+      if(document.getElementById("hud").classList.contains("active")) updateHUD();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
